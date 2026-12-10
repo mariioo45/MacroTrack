@@ -366,6 +366,10 @@ const hasGym=t=>t==='gym'||t==='gymrun';
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function plural(w,n){if(!w)return Math.abs(n-1)<.05?'ud':'uds';if(Math.abs(n-1)<.05)return w;return /[aeiouáéíóú]$/i.test(w)?w+'s':w+'es'}
 function parseTime(t){if(!t)return NaN;const p=String(t).trim().replace(/\./g,':').split(':').map(Number);if(p.some(isNaN))return NaN;return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0]*60}
+/* horas decimales ⇄ "7 h 05 min" / "7:05" */
+function fmtHM(h){const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'}
+function hmInput(h){const m=Math.round(h*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')}
+function parseHM(s){s=String(s||'').trim().toLowerCase();if(!s)return NaN;let mt=s.match(/^(\d+)\s*(?:m|min)$/);if(mt)return +mt[1]/60;mt=s.match(/^(\d+)\s*(?:[:h]|\s)\s*(\d{1,2})?\s*(?:m|min)?$/);if(mt)return +mt[1]+(+(mt[2]||0))/60;const n=num(s);return isNaN(n)?NaN:n}
 function fmtSec(s){s=Math.round(s);const hh=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;return (hh?hh+':'+String(mm).padStart(2,'0'):mm)+':'+String(ss).padStart(2,'0')}
 function hap(t){try{if(MH.haptic)MH.haptic.postMessage(t||'light');else if(navigator.vibrate)navigator.vibrate(8)}catch(e){}}
 function toast(m){const t=$('#hud');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1900)}
@@ -529,7 +533,7 @@ function vHoy(){
  else if(HK)act+=cell({ic:ic('❤️','--pink'),t:'<span style="color:var(--tint)">Importar de Salud</span>',s:hkUpd||'Pasos, kcal, sueño, peso y entrenos',tap:`App.hkImport('${d}')`});
  act+=cell({ic:ic('🔥','--red'),t:'Kcal Apple Watch',v:day.wa?`${fmt(day.wa)} act.${day.wt?' · '+fmt(day.wt)+' tot.':''}`:'—',chev:1,tap:'App.daySheet()'});
  act+=cell({ic:ic('👟','--indigo'),t:'Pasos',v:day.steps?fmt(day.steps):'—',chev:1,tap:'App.daySheet()'});
- act+=cell({ic:ic('🌙','--teal'),t:'Sueño',v:day.sleep?fmt(day.sleep,1)+' h':'—',chev:1,tap:'App.daySheet()'});
+ act+=cell({ic:ic('🌙','--teal'),t:'Sueño',v:day.sleep?fmtHM(day.sleep):'—',chev:1,tap:'App.daySheet()'});
  act+=cell({ic:ic('📝','--yellow'),t:'Notas',s:day.note?h(day.note):'',v:day.note?'':'Añadir',chev:1,tap:'App.daySheet()'});
  o+=sec('Actividad',act,'Las kcal del Watch son solo referencia: no se suman a tu objetivo.');
  o+=sec('',cell({ic:ic('✓','--green'),t:'Día completo',r:sw(day.complete,'App.toggleComplete()')}),'Actívalo cuando hayas apuntado todo lo que has comido. Los días completos son los que usa Progreso para calcular tu mantenimiento real.');
@@ -766,8 +770,8 @@ const App={
   if(!e.fid)return App.manualSheet(e.meal,eid);
   gramsSheet(e.fid,e.g,g=>{e.g=g;commit()},()=>{day.log=day.log.filter(x=>x!==e);if(day.done[e.meal]&&!day.log.some(x=>x.meal===e.meal))delete day.done[e.meal];commit()})},
  daySheet(){const d=getDay(cur);
-  sheet({title:'Datos del día',body:sec('Apple Watch',fld('Kcal activas','dwa',d.wa||'',{im:'numeric',u:'kcal'})+fld('Kcal totales','dwt',d.wt||'',{im:'numeric',u:'kcal'})+fld('Pasos','dst',d.steps||'',{im:'numeric'})+fld('Minutos de gimnasio','dgm',d.gymMin||'',{im:'numeric',u:'min'}))+sec('Descanso',fld('Sueño','dsl',d.sleep||'',{u:'h'}))+sec('Notas',`<div class="cell"><textarea id="dno" placeholder="Sensaciones, hambre, rendimiento…">${h(d.note||'')}</textarea></div>`),
-  ok:()=>{d.wa=nval('dwa')||0;d.wt=nval('dwt')||0;d.steps=nval('dst')||0;d.gymMin=nval('dgm')||0;d.sleep=nval('dsl')||0;d.note=val('dno').trim();commit()}})},
+  sheet({title:'Datos del día',body:sec('Apple Watch',fld('Kcal activas','dwa',d.wa||'',{im:'numeric',u:'kcal'})+fld('Kcal totales','dwt',d.wt||'',{im:'numeric',u:'kcal'})+fld('Pasos','dst',d.steps||'',{im:'numeric'})+fld('Minutos de gimnasio','dgm',d.gymMin||'',{im:'numeric',u:'min'}))+sec('Descanso',fld('Sueño','dsl',d.sleep?hmInput(d.sleep):'',{im:'text',ph:'7:30',u:'h:min'}))+sec('Notas',`<div class="cell"><textarea id="dno" placeholder="Sensaciones, hambre, rendimiento…">${h(d.note||'')}</textarea></div>`),
+  ok:()=>{d.wa=nval('dwa')||0;d.wt=nval('dwt')||0;d.steps=nval('dst')||0;d.gymMin=nval('dgm')||0;d.sleep=parseHM(val('dsl'))||0;d.note=val('dno').trim();commit()}})},
  weightSheet(dt){const w=S.weights.find(x=>x.d===dt)||{};
   sheet({title:w.w?'Editar pesaje':'Nuevo pesaje',body:`<div class="card" style="text-align:center"><input id="ww" class="big-in" inputmode="decimal" placeholder="0,0" value="${w.w?fmt(w.w,2):''}"><div class="mut" style="font-size:13px">kg · en ayunas y después de ir al baño</div></div>`+sec('',`<label class="cell"><span class="ti">Fecha</span><input id="wd" type="date" value="${dt}" style="flex:none;width:auto;color:var(--tint)"></label>`)
   +sec('Báscula (opcional)',fld('Grasa corporal','wbf',w.bf,{u:'%'})+fld('Masa muscular','wmm',w.mm,{u:'kg'})+fld('Agua corporal','wwa',w.wat,{u:'%'})+fld('M. muscular esquelética','wsm',w.smm,{u:'kg'})+fld('Grasa visceral','wvi',w.visc)+fld('Metabolismo basal','wbm',w.bmr,{u:'kcal'}))+sec('',`<label class="cell"><input class="l" id="wno" value="${h(w.note||'')}" placeholder="Nota" style="text-align:left;color:var(--tx)"></label>`),
@@ -858,7 +862,8 @@ const App={
   hkCall({action:'day',date:d},r=>applyHealth(d,r,silent))})},
  shortcutHelp(){const ex=`macrotrack://salud?pasos=9123&activas=650&basal=1650&peso=67,3&sueno=7,5`;
   const st=(n,t,s)=>`<div class="cell"><span class="ic" style="background:var(--purple);font-size:14px;font-weight:700">${n}</span><div class="ti">${t}${s?`<div class="sub">${s}</div>`:''}</div></div>`;
-  sheet({title:'Importar con Atajos',tall:true,body:`<p class="sf" style="margin:0 2px 10px">La app <b>Atajos</b> de Apple lee Salud y abre MacroTrack con los datos del día. No necesita el permiso que AltServer no da.</p>`
+  const lu=S.lastURL?sec('Último enlace recibido',`<div class="cell"><div class="ti" style="font-size:13px;word-break:break-all;-webkit-user-select:text;user-select:text">${h(S.lastURL.u)}</div></div>`,new Date(S.lastURL.at).toLocaleString('es-ES')+' · Si falta algún valor aquí, el problema está en el atajo.'):'';
+  sheet({title:'Importar con Atajos',tall:true,body:lu+`<p class="sf" style="margin:0 2px 10px">La app <b>Atajos</b> de Apple lee Salud y abre MacroTrack con los datos del día. No necesita el permiso que AltServer no da.</p>`
   +sec('Crear el atajo (una vez)',
    st(1,'Abre Atajos → «+» y llámalo «MacroTrack Salud»')
    +st(2,'Añade «Buscar muestras de salud»','Tipo: <b>Pasos</b> · Fecha de inicio: <b>hoy</b> · Agrupar por: <b>Día</b>')
@@ -912,7 +917,7 @@ function applyHealth(d,r,silent){
  if(r.steps>0){day.steps=Math.round(r.steps);n++}
  if(r.active>0){day.wa=Math.round(r.active);n++}
  if(r.active>0&&r.basal>0)day.wt=Math.round(r.active+r.basal);
- if(r.sleep>0){day.sleep=Math.round(r.sleep*10)/10;n++}
+ if(r.sleep>0){day.sleep=Math.round(r.sleep*60)/60;n++}
  if(r.weight>30&&!S.weights.some(w=>w.d===d)){S.weights.push({d,w:Math.round(r.weight*100)/100,note:'Salud'});n++}
  (r.workouts||[]).forEach(w=>{
   if(w.type==='run'&&w.km>0.3&&!S.runs.some(x=>x.hk===w.start)){S.runs.push({id:uid('r'),d,km:Math.round(w.km*100)/100,t:fmtSec(w.min*60),kcal:w.kcal?Math.round(w.kcal):null,hr:w.hr?Math.round(w.hr):null,note:'Apple Watch',hk:w.start});n++}
@@ -931,9 +936,16 @@ window.__openURL=function(u){let url;try{url=new URL(u)}catch(e){return}
  const what=(url.hostname||url.pathname.replace(/^\/+/,'')).split('/')[0].toLowerCase();
  if(!['salud','health','importar'].includes(what)){toast('Enlace no reconocido');return}
  const q=url.searchParams;const fe=q.get('fecha')||q.get('date')||'';const d=/^\d{4}-\d{2}-\d{2}$/.test(fe)?fe:today();
- const r={steps:locNum(q.get('pasos'),true),active:locNum(q.get('activas'),true),basal:locNum(q.get('basal'),true),sleep:locNum(q.get('sueno')||q.get('sueño')),weight:locNum(q.get('peso'))};
+ S.lastURL={u:decodeURIComponent(u),at:Date.now()};
+ // si llega una lista (un valor por línea) se suman
+ const pv=(k,isInt)=>{const v=q.get(k);if(v==null)return NaN;const parts=v.split(/[\r\n]+/).map(x=>locNum(x,isInt)).filter(x=>!isNaN(x));return parts.length?parts.reduce((a,b)=>a+b,0):NaN};
+ // sueño: acepta horas, minutos o segundos (se deduce por el tamaño)
+ let sl=pv('sueno')||pv('sueño');if(sl>1000)sl/=3600;else if(sl>24)sl/=60;
+ // kcal: "190.269" es 190,269 kcal (decimal), no 190.269; solo se lee como miles si el resultado sería absurdo (<20)
+ const kc=k=>{const v=q.get(k);if(v==null)return NaN;let t=0,ok=false;v.split(/[\r\n]+/).forEach(x=>{let n=locNum(x,false);const g=locNum(x,true);if(n<20&&g>=1000)n=g;if(!isNaN(n)){t+=n;ok=true}});return ok?t:NaN};
+ const r={steps:pv('pasos',true),active:kc('activas'),basal:kc('basal'),sleep:sl,weight:locNum((q.get('peso')||'').split(/[\r\n]+/)[0])};
  closeSheet();cur=d;tab='hoy';applyHealth(d,r,true);window.scrollTo(0,0);
- const parts=[r.steps>0&&fmt(r.steps)+' pasos',r.active>0&&fmt(r.active)+' kcal activas',r.weight>30&&fmt(r.weight,1)+' kg',r.sleep>0&&fmt(r.sleep,1)+' h sueño'].filter(Boolean);
+ const parts=[r.steps>0&&fmt(r.steps)+' pasos',r.active>0&&fmt(r.active)+' kcal activas',r.weight>30&&fmt(r.weight,1)+' kg',r.sleep>0&&fmtHM(r.sleep)+' de sueño'].filter(Boolean);
  hap(parts.length?'success':'warn');toast(parts.length?'⚡️ '+parts.join(' · '):'El atajo no envió datos')};
 
 /* ---------- arranque ---------- */
