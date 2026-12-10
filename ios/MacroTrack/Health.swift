@@ -27,6 +27,20 @@ enum Health {
         }
     }
 
+    /// Comprueba si la firma con la que se instaló la app incluye el permiso de HealthKit.
+    /// AltServer/AltStore lo guarda en embedded.mobileprovision dentro de la app.
+    static func diagnose() -> [String: Any] {
+        var r: [String: Any] = ["available": HKHealthStore.isHealthDataAvailable()]
+        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let data = try? Data(contentsOf: url) {
+            r["profile"] = true
+            r["profileHK"] = data.range(of: Data("com.apple.developer.healthkit".utf8)) != nil
+        } else {
+            r["profile"] = false
+        }
+        return r
+    }
+
     private final class Box {
         private let lock = NSLock()
         private(set) var dict: [String: Any] = [:]

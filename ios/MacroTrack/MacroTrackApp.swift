@@ -9,7 +9,31 @@ struct MacroTrackApp: App {
             WebView()
                 .ignoresSafeArea()
                 .background(Color(UIColor.systemGroupedBackground))
+                .onOpenURL { url in Bridge.open(url) }
         }
+    }
+}
+
+/// Pasa a la página los enlaces macrotrack://… (por ejemplo, desde la app Atajos).
+/// Si la página aún no ha cargado, los guarda y los entrega al terminar.
+final class Bridge {
+    static weak var webView: WKWebView?
+    static var loaded = false
+    static var pending: [String] = []
+
+    static func open(_ url: URL) {
+        pending.append(url.absoluteString)
+        flush()
+    }
+
+    static func flush() {
+        guard loaded, let wv = webView else { return }
+        for s in pending {
+            if let d = try? JSONEncoder().encode(s), let lit = String(data: d, encoding: .utf8) {
+                wv.evaluateJavaScript("window.__openURL && window.__openURL(\(lit));", completionHandler: nil)
+            }
+        }
+        pending.removeAll()
     }
 }
 
@@ -43,6 +67,8 @@ struct WebView: UIViewRepresentable {
         wv.allowsBackForwardNavigationGestures = false
         wv.allowsLinkPreview = false
         context.coordinator.webView = wv
+        wv.navigationDelegate = context.coordinator
+        Bridge.webView = wv
 
         if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "docs") {
             wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -52,8 +78,13 @@ struct WebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         weak var webView: WKWebView?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Bridge.loaded = true
+            Bridge.flush()
+        }
 
         func userContentController(_ userContentController: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
@@ -86,6 +117,8 @@ struct WebView: UIViewRepresentable {
                     if let err = err { r["error"] = err }
                     self.reply(id, r)
                 }
+            } else if action == "diag" {
+                reply(id, Health.diagnose())
             } else if action == "day", let date = cmd["date"] as? String {
                 Health.readDay(date) { r in self.reply(id, r) }
             } else {
