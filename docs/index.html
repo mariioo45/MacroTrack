@@ -524,7 +524,9 @@ function vHoy(){
  let act='';
  act+=cell({ic:ic('🏋️','--orange'),t:'Gimnasio',s:day.gymMin?fmt(day.gymMin)+' min':(hasGym(t)?'Previsto hoy':''),r:sw(day.gymDone,'App.toggleGym()')});
  act+=cell({ic:ic('🏃','--green'),t:'Running',s:runsD.length?runsD.map(r=>fmt(r.km,2)+' km · '+(r.t||'')).join(', '):(run?'Previsto hoy':''),v:runsD.length?'':'Añadir',chev:1,tap:runsD.length===1?`App.runSheet('${runsD[0].id}')`:`App.runSheet(null,'${d}')`});
- if(HK)act+=cell({ic:ic('❤️','--pink'),t:'<span style="color:var(--tint)">Importar de Salud</span>',s:day.hkAt?'Actualizado '+new Date(day.hkAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'Pasos, kcal, sueño, peso y entrenos',tap:`App.hkImport('${d}')`});
+ const hkUpd=day.hkAt?'Actualizado '+new Date(day.hkAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
+ if(HK&&hkDenied())act+=cell({ic:ic('⚡️','--purple'),t:'<span style="color:var(--tint)">Datos de Salud con Atajos</span>',s:hkUpd||'Pasos, kcal y peso desde la app Atajos',tap:'App.shortcutHelp()'});
+ else if(HK)act+=cell({ic:ic('❤️','--pink'),t:'<span style="color:var(--tint)">Importar de Salud</span>',s:hkUpd||'Pasos, kcal, sueño, peso y entrenos',tap:`App.hkImport('${d}')`});
  act+=cell({ic:ic('🔥','--red'),t:'Kcal Apple Watch',v:day.wa?`${fmt(day.wa)} act.${day.wt?' · '+fmt(day.wt)+' tot.':''}`:'—',chev:1,tap:'App.daySheet()'});
  act+=cell({ic:ic('👟','--indigo'),t:'Pasos',v:day.steps?fmt(day.steps):'—',chev:1,tap:'App.daySheet()'});
  act+=cell({ic:ic('🌙','--teal'),t:'Sueño',v:day.sleep?fmt(day.sleep,1)+' h':'—',chev:1,tap:'App.daySheet()'});
@@ -654,7 +656,7 @@ function vProg(){
 }
 
 /* ====================== VISTA: ENTRENO ====================== */
-let _exs=[];
+let _exs=[],_hkDiag=null;
 function vEnt(){
  nav({title:'Entreno',right:`<button class="nbb" onclick="App.entAdd()">${IC.plus}</button>`});
  let o='<div class="lt"><h1>Entreno</h1></div>';
@@ -686,14 +688,23 @@ function vMas(){
  nav({title:'Más'});
  let o='<div class="lt"><h1>Más</h1></div>';
  o+=sec('',cell({ic:ic('🥗','--green'),t:'Alimentos',v:Object.keys(S.foods).length,chev:1,tap:'App.foodsSheet()'})+cell({ic:ic('🍱','--orange'),t:'Platos guardados',v:S.platos.length,chev:1,tap:'App.platosSheet()'})+cell({ic:ic('🛒','--blue'),t:'Lista de la compra',chev:1,tap:'App.shopSheet()'}));
- if(HK)o+=sec('Apple Salud',cell({ic:ic('❤️','--pink'),t:'Importar automáticamente',r:sw(S.settings.hkAuto,'App.setHkAuto(this.checked)')})+`<div class="cell tap act" onclick="App.hkImport('${today()}')">Importar hoy ahora</div><div class="cell tap act" onclick="App.hkImportRange(7)">Importar los últimos 7 días</div>`,'Lee pasos, kcal activas y totales, sueño, peso y entrenos del Apple Watch. Nada sale de tu iPhone. Si la importación falla, revisa los permisos en Ajustes → Salud → Acceso a datos → MacroTrack.');
+ if(HK){
+  if(_hkDiag===null){_hkDiag='…';hkCall({action:'diag'},r=>{_hkDiag=r||{};if(tab==='mas')render(true)})}
+  const dg=typeof _hkDiag==='object'?_hkDiag:null;
+  const direct=dg&&dg.profileHK;
+  const st=!dg?'Comprobando…':!dg.available?'Salud no disponible':!dg.profile?'Firma no detectada':direct?'<span class="pos">Concedido</span>':'<span class="neg">No concedido</span>';
+  o+=sec('Apple Salud',cell({ic:ic('🔑','--indigo'),t:'Permiso de Salud en la firma',v:st})
+   +cell({ic:ic('⚡️','--purple'),t:'Importar con Atajos',s:'Funciona siempre, sin permiso especial',chev:1,tap:'App.shortcutHelp()'})
+   +(direct?cell({ic:ic('❤️','--pink'),t:'Importar automáticamente',r:sw(S.settings.hkAuto,'App.setHkAuto(this.checked)')})+`<div class="cell tap act" onclick="App.hkImport('${today()}')">Importar hoy ahora</div><div class="cell tap act" onclick="App.hkImportRange(7)">Importar los últimos 7 días</div>`:''),
+   direct?'La lectura directa está disponible: pasos, kcal, sueño, peso y entrenos. Si no llega nada, revisa Ajustes → Salud → Acceso a datos → MacroTrack. Nada sale de tu iPhone.'
+   :'AltServer no ha concedido el permiso de HealthKit a esta instalación (pasa a menudo con Apple ID gratuitos). Usa «Importar con Atajos»: la app Atajos de Apple lee Salud y le pasa los datos a MacroTrack.')}
  if(NOTIF){const R=S.settings.rem;const rr=(k,e,c,t,s)=>`<div class="cell ici">${ic(e,c)}<div class="ti">${t}<div class="sub">${s}</div></div><input type="time" value="${R[k].t}" style="width:84px;flex:none;color:var(--tint)" onchange="App.setRem('${k}','t',this.value)">${sw(R[k].on,`App.setRem('${k}','on',this.checked)`)}</div>`;
   o+=sec('Recordatorios',rr('weigh','⚖️','--purple','Pesaje','Cada día, en ayunas')+rr('log','🍽️','--green','Registrar comidas','Cada día')+rr('sunday','🗓️','--blue','Planificar la semana','Los domingos'),'Notificaciones locales del iPhone; no necesitan conexión.')}
  o+=sec('Perfil',`<label class="cell"><span class="ti">Altura</span><input inputmode="numeric" value="${S.profile.h}" onchange="App.setProf('h',this.value)"><span class="u">cm</span></label><label class="cell"><span class="ti">Edad</span><input inputmode="numeric" value="${S.profile.age}" onchange="App.setProf('age',this.value)"><span class="u">años</span></label>`+cell({t:'Objetivo',v:'Volumen limpio'}),'Los objetivos de kcal y macros se cambian en Plan → Objetivos.');
  o+=sec('Copia de seguridad',`<div class="cell tap act ici" onclick="App.exportData()">${ic('⬆️','--blue')}<div class="ti">Exportar copia</div></div><div class="cell tap act ici" onclick="document.getElementById('fileIn').click()">${ic('⬇️','--indigo')}<div class="ti">Importar desde archivo</div></div><div class="cell tap act ici" onclick="App.pasteImport()">${ic('📋','--teal')}<div class="ti">Importar pegando texto</div></div>`,`Tus datos solo se guardan en este iPhone. Exporta una copia de vez en cuando a Archivos o a iCloud Drive.${S.lastExport?' Última copia: '+shortDate(S.lastExport)+'.':''}`);
  o+=`<div class="sh2">Criterios del seguimiento</div><div class="list"><ul class="crit"><li>Una estimación calórica no es una medición exacta.</li><li>No cambiar la dieta por una sola subida o bajada de peso.</li><li>Ajustar el menú a los entrenos de cada semana.</li><li>Diferenciar fuerza, carrera, doble sesión y descanso.</li><li>No sumar las kcal del Apple Watch a la comida.</li><li>Usar las etiquetas reales de tus productos.</li><li>La bioimpedancia no equivale a cambios reales de composición.</li><li>Conservar los datos para comparar la evolución.</li></ul></div>`;
  o+=sec('',`<div class="cell tap act center" onclick="App.resetMenu()">Restaurar menú original</div><div class="cell tap danger" onclick="App.resetAll()">Borrar todos los datos</div>`);
- o+=`<div class="sf" style="text-align:center;margin:16px 0">MacroTrack 2.0${NATIVE?' · app nativa':''}</div>`;
+ o+=`<div class="sf" style="text-align:center;margin:16px 0">MacroTrack 2.1${NATIVE?' · app nativa':''}</div>`;
  return o;
 }
 function foodListHtml(q,pick){q=norm(q||'');const u=usage();
@@ -843,8 +854,22 @@ const App={
   if(R.sunday.on)add('sunday',R.sunday.t,1,'🗓️ Planifica la semana','Marca tus entrenos de la semana que viene en Plan.');
   try{MH.notify.postMessage(JSON.stringify(out))}catch(e){}},
  // Salud
- hkImport(d,silent){if(!HK)return;if(!silent)toast('Leyendo Salud…');hkCall({action:'auth'},a=>{if(!a||!a.ok){if(!silent)alertBox('No se pudo acceder a Salud',(a&&a.error)||'Revisa los permisos en Ajustes → Salud → Acceso a datos.',[{t:'OK',st:'bo'}]);return}
+ hkImport(d,silent){if(!HK)return;if(!silent)toast('Leyendo Salud…');hkCall({action:'auth'},a=>{if(!a||!a.ok){if(!silent)alertBox('Salud no disponible en esta instalación','AltServer no concedió el permiso de HealthKit. Puedes importar los mismos datos con la app Atajos.',[{t:'Cerrar'},{t:'Ver cómo',st:'bo',fn:()=>App.shortcutHelp()}]);return}
   hkCall({action:'day',date:d},r=>applyHealth(d,r,silent))})},
+ shortcutHelp(){const ex=`macrotrack://salud?pasos=9123&activas=650&basal=1650&peso=67,3&sueno=7,5`;
+  const st=(n,t,s)=>`<div class="cell"><span class="ic" style="background:var(--purple);font-size:14px;font-weight:700">${n}</span><div class="ti">${t}${s?`<div class="sub">${s}</div>`:''}</div></div>`;
+  sheet({title:'Importar con Atajos',tall:true,body:`<p class="sf" style="margin:0 2px 10px">La app <b>Atajos</b> de Apple lee Salud y abre MacroTrack con los datos del día. No necesita el permiso que AltServer no da.</p>`
+  +sec('Crear el atajo (una vez)',
+   st(1,'Abre Atajos → «+» y llámalo «MacroTrack Salud»')
+   +st(2,'Añade «Buscar muestras de salud»','Tipo: <b>Pasos</b> · Fecha de inicio: <b>hoy</b> · Agrupar por: <b>Día</b>')
+   +st(3,'Repite para «Energía activa» y «Energía en reposo»','Mismos filtros: hoy y agrupar por día')
+   +st(4,'(Opcional) «Buscar muestras de salud» de <b>Peso</b>','Fecha de inicio hoy · Ordenar: más reciente primero · Límite 1')
+   +st(5,'Añade la acción «Texto» con el enlace','Escribe la base y toca para insertar cada resultado:<br><b>macrotrack://salud?pasos=</b>[Pasos]<b>&activas=</b>[Energía activa]<b>&basal=</b>[Energía en reposo]<b>&peso=</b>[Peso]')
+   +st(6,'Añade «Abrir URL» con ese Texto','Al ejecutarlo se abre MacroTrack y se guardan los datos en el día de hoy'))
+  +sec('Automático cada noche',st('⏰','Atajos → Automatización → «+» → Hora del día','Por ejemplo 23:00, diario · «Ejecutar inmediatamente» · elige «MacroTrack Salud»'),'Así el registro del Watch se rellena solo cada día.')
+  +sec('Parámetros admitidos',cell({t:'pasos, activas, basal',s:'kcal activas y en reposo; el total se calcula solo'})+cell({t:'peso',s:'kg; solo se guarda si ese día no te habías pesado'})+cell({t:'sueno',s:'horas, p. ej. 7,5'})+cell({t:'fecha',s:'opcional, formato 2026-12-10; si no, hoy'}),'Da igual que los números lleguen con unidades («kcal», «kg») o con coma decimal: la app los limpia.')
+  +sec('',`<div class="cell tap act center" onclick="App.copyText('${ex}')">Copiar enlace de ejemplo</div>`)})},
+ copyText(t){const done=()=>toast('Copiado');try{navigator.clipboard.writeText(t).then(done,()=>fallbackCopy(t))}catch(e){fallbackCopy(t)}},
  hkImportRange(n){for(let i=0;i<n;i++)setTimeout(()=>App.hkImport(addD(today(),-i),i>0),i*400);setTimeout(()=>toast('Importados '+n+' días'),n*400+300)},
  // copias
  exportData(){const s=JSON.stringify(S);const name='macrotrack-'+today()+'.json';S.lastExport=today();save();
@@ -894,13 +919,31 @@ function applyHealth(d,r,silent){
   if(w.type==='strength'){day.gymDone=true;day.gymMin=Math.round(w.min);n++}});
  day.hkAt=Date.now();save();render(true);if(!silent)toast(n?'Datos de Salud importados':'Salud no tiene datos de ese día')}
 
+function fallbackCopy(t){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Copiado')}catch(e){toast('No se pudo copiar')}a.remove()}
+/* número con formato local: "9.123", "9123,5", "67,3 kg", "1.612,4 kcal" */
+function locNum(s,isInt){if(s==null)return NaN;s=String(s).replace(/[^\d.,-]/g,'');if(!s)return NaN;const hd=s.includes('.'),hc=s.includes(',');
+ if(hd&&hc){const dec=s.lastIndexOf('.')>s.lastIndexOf(',')?'.':',';s=s.split(dec==='.'?',':'.').join('').replace(dec,'.')}
+ else if(hc)s=(isInt&&/^-?\d{1,3}(,\d{3})+$/.test(s))?s.replace(/,/g,''):s.replace(',','.');
+ else if(hd&&isInt&&/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+ const n=parseFloat(s);return isNaN(n)?NaN:n}
+/* enlaces macrotrack://salud?... (desde Atajos) */
+window.__openURL=function(u){let url;try{url=new URL(u)}catch(e){return}
+ const what=(url.hostname||url.pathname.replace(/^\/+/,'')).split('/')[0].toLowerCase();
+ if(!['salud','health','importar'].includes(what)){toast('Enlace no reconocido');return}
+ const q=url.searchParams;const fe=q.get('fecha')||q.get('date')||'';const d=/^\d{4}-\d{2}-\d{2}$/.test(fe)?fe:today();
+ const r={steps:locNum(q.get('pasos'),true),active:locNum(q.get('activas'),true),basal:locNum(q.get('basal'),true),sleep:locNum(q.get('sueno')||q.get('sueño')),weight:locNum(q.get('peso'))};
+ closeSheet();cur=d;tab='hoy';applyHealth(d,r,true);window.scrollTo(0,0);
+ const parts=[r.steps>0&&fmt(r.steps)+' pasos',r.active>0&&fmt(r.active)+' kcal activas',r.weight>30&&fmt(r.weight,1)+' kg',r.sleep>0&&fmt(r.sleep,1)+' h sueño'].filter(Boolean);
+ hap(parts.length?'success':'warn');toast(parts.length?'⚡️ '+parts.join(' · '):'El atajo no envió datos')};
+
 /* ---------- arranque ---------- */
+function hkDenied(){return !!(_hkDiag&&typeof _hkDiag==='object'&&_hkDiag.profile&&!_hkDiag.profileHK)}
 function onResume(){const t=today();if(App._lastDay&&App._lastDay!==t&&cur===App._lastDay){cur=t;render()}App._lastDay=t;
- if(HK&&S.settings.hkAuto){App.hkImport(t,true);setTimeout(()=>App.hkImport(addD(t,-1),true),600)}}
+ if(HK&&S.settings.hkAuto&&!hkDenied()){App.hkImport(t,true);setTimeout(()=>App.hkImport(addD(t,-1),true),600)}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)onResume()});
 App._lastDay=today();
 render();
-if(HK&&S.settings.hkAuto)setTimeout(onResume,800);
+if(HK){_hkDiag='…';hkCall({action:'diag'},r=>{_hkDiag=r||{};render(true);if(S.settings.hkAuto&&!hkDenied())onResume()})}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
